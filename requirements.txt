@@ -1,0 +1,8 @@
+pandas>=2.0
+numpy
+scikit-learn
+xgboost
+arch
+statsmodels
+matplotlib
+pyarrow
