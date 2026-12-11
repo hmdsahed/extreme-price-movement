@@ -1,0 +1,427 @@
+\documentclass[12pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{setspace}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{lineno}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{figures/}}
+\onehalfspacing
+\linenumbers
+\begin{document}
+\sloppy
+
+\begin{titlepage}
+\begin{center}
+{\Large\bfseries Volatility-Aware Extreme Event Detection in High-Frequency Cryptocurrency Markets: A Leakage-Free Evaluation\par}
+\vspace{1.5em}
+{\large Haris Md Sahed$^{1,*}$ and Maorufa Zaman$^{1}$\par}
+\vspace{1em}
+$^{1}$The University of Aizu, Aizuwakamatsu, Fukushima, Japan\\[0.5em]
+$^{*}$Corresponding author: Haris Md Sahed, m5302023@u-aizu.ac.jp\\
+Maorufa Zaman: m5302033@u-aizu.ac.jp
+\end{center}
+\vspace{1.5em}
+\noindent\textbf{Running head:} Leakage-free volatility event detection\\[0.5em]
+\noindent\textbf{Code and results:} \url{https://github.com/hmdsahed/extreme-price-movement}
+\end{titlepage}
+
+
+\begin{abstract}
+\noindent 
+Defining the prediction target is one of the least scrutinised choices in financial machine learning. A popular way to reduce class imbalance in extreme-event detection is to widen the positive class with a ``high-volatility regime'' indicator. We show that when this indicator is computed from the same trailing window as the model's inputs, the target leaks: on one-minute Coinbase limit order book (LOB) data for BTC, ETH and ADA, 81--85\% of the positive labels are already determined at prediction time. A rule that simply ranks observations by current volatility, with no learning, reaches a precision--recall AUC (PR-AUC) of about 0.80 on such a target, more than an XGBoost classifier achieves; the apparent gain over a return-only target is therefore an artefact. We then reformulate the task without leakage, as detecting high realised volatility over the next 20 minutes against fixed and regime-adaptive thresholds, and evaluate it with purged expanding-window cross-validation, train-only threshold selection, GARCH(1,1) and HAR-type baselines, and paired block-bootstrap tests. On the 12-day LOB sample, no learned model beats GARCH or the persistence rule, and order-book depth adds no detectable information. On two years of Binance one-minute data (about one million observations per asset), every learned model beats both baselines significantly, and gradient boosting with order-flow features improves PR-AUC over GARCH by 7--11\% (e.g.\ 0.50 vs.\ 0.45 for BTC). A learning-curve experiment on a fixed test period shows that learned models overtake GARCH only after three to twelve months of training data. Sample length, not model complexity, decides whether machine learning adds value beyond volatility persistence, and leakage checks against no-learning baselines should be standard practice for volatility-based targets.
+\end{abstract}
+
+\noindent\textbf{Keywords:} 
+Label leakage, target formulation, realised volatility, limit order book, GARCH, HAR, XGBoost, cryptocurrency, time-series cross-validation, class imbalance
+
+
+\section{Introduction}
+
+Predicting short-term price movements from limit order book (LOB) data is a fundamental problem in financial machine learning, with direct applications in algorithmic trading, risk management, and market analysis. The LOB provides a real-time view of market microstructure by recording buy and sell orders across multiple price levels, motivating a broad class of machine learning approaches for short-term price dynamics \cite{b1,b11}.
+
+Three data-level properties make this problem hard. LOB data are strongly non-stationary, so models generalise poorly to new regimes \cite{b2}; microstructure noise obscures predictive signals; and extreme events are rare, so the class distribution is severely imbalanced. Much existing work responds by advancing model architecture \cite{b3}, yet complex models do not consistently outperform simpler alternatives across assets and horizons \cite{b4,b5,b13}. Performance is shaped as much by how the target is defined and how the evaluation respects temporal structure \cite{b7,b8}. The same questions arise in other extreme-event domains; earlier work by one of the authors compared Random Forest, XGBoost and LSTM models for extreme climate event forecasting \cite{b6}.
+
+Target design is where these issues meet. Because extreme returns cluster in high-volatility regimes \cite{cont2001}, it is tempting to enlarge the positive class by labelling an observation as extreme if \emph{either} the future return is large \emph{or} the market is currently in a high-volatility regime. This raises the share of positives and appears to make the problem more learnable: in our replication, XGBoost's PR-AUC rises from about 0.07 on a return-only target to 0.53--0.64 on the combined target. We show that this improvement is produced by label leakage: the regime indicator is computed from trailing returns that the model also observes as features, so most positive labels are known at prediction time. Leakage of this kind is a well-documented source of irreproducible results in applied machine learning \cite{kaufman2012,kapoor2023} and is especially easy to introduce with overlapping financial time windows \cite{lopezdeprado2018}.
+
+This paper turns that error into a systematic study. Its contributions are:
+\begin{enumerate}
+\item A diagnosis of leakage in volatility-aware extreme-event targets. On BTC, ETH and ADA LOB data, 81--85\% of positives under the combined target are determined at time $t$, the label's volatility correlates at 0.97 with an input feature, and a no-learning ranking by current volatility outperforms XGBoost on that target.
+\item A leak-free formulation: detecting high realised volatility over the next 20 minutes against either a training-fold threshold or a regime-adaptive threshold built only from past data, evaluated with purged expanding-window cross-validation and train-only threshold selection.
+\item A fair benchmark against a persistence rule, GARCH(1,1) \cite{bollerslev1986} and a HAR-type model \cite{corsi2009}, with nested comparisons that isolate the value of order-flow and order-book-depth features, tested with a paired moving-block bootstrap \cite{kunsch1989}.
+\item Evidence that sample length decides whether machine learning beats volatility persistence. On 12 days of LOB data it does not; on two years of Binance data it does, by a significant margin, with order flow carrying information beyond past volatility. A learning-curve experiment on a fixed test period confirms that the crossover depends on training length (about three to twelve months), not on the market.
+\end{enumerate}
+
+Section~\ref{sec:lit} reviews related work. Section~\ref{sec:data} describes the data. Section~\ref{sec:leak} formalises the leaky target and quantifies the leak. Section~\ref{sec:method} presents the corrected methodology, Section~\ref{sec:results} the results, and Section~\ref{sec:disc} discusses implications and limitations.
+
+\section{Related Work}\label{sec:lit}
+\subsection{Why Cryptocurrency Market Prediction Matters}
+
+Predicting asset prices in electronic markets is a central problem in quantitative finance, with
+direct implications for trading strategy, risk management, and market-making. The limit order
+book (LOB) continuously records supply and demand across multiple price levels and has
+emerged as a rich data source for modeling short-term price dynamics \cite{b1}. Unlike aggregate
+price series, it encodes microstructure detail that is directly relevant to high-frequency
+prediction tasks.
+The growing participation of retail investors, institutional funds, and algorithmic systems has
+amplified both the opportunities and the difficulties in cryptocurrency markets. Volatility creates
+exploitable opportunities for well-calibrated models \cite{b2}, particularly when it comes to detecting
+rare but impactful price movements. Cryptocurrency markets are inherently non-stationary and
+nonlinear, driven by sentiment, regulatory events, macroeconomic shifts, and speculative
+behavior \cite{b9}.
+High-frequency LOB data introduces further complexity. Cross-level dependencies are both
+spatial and temporal, and meaningful signals are buried within substantial microstructure noise
+\cite{b10}. Decentralized market structure and variable liquidity only compound these difficulties. It is
+against this backdrop that machine learning approaches have attracted sustained research
+attention.
+\subsection{From Statistical Baselines to Machine Learning}
+ARIMA and GARCH-type models have long served as standard benchmarks for financial time-series forecasting \cite{bollerslev1986,b12}. ARIMA captures linear autocorrelation under stationarity, while GARCH accounts for time-varying volatility. Both assumptions are reasonable in principle, but empirical studies consistently confirm that cryptocurrency markets routinely violate them \cite{b12}. Comparative studies suggest that classical models tend to be outperformed by nonlinear alternatives --- such as support vector regression and shallow neural networks --- when data exhibits complex, regime-dependent structure \cite{b5}. This pattern is characteristic of most cryptocurrency trading environments, where the distributional assumptions underlying classical methods are frequently violated. These limitations motivated the broader adoption of tree-based and kernel methods. Random Forest, XGBoost, and SVM/SVR gained traction because they impose fewer distributional assumptions and can accommodate large feature sets without extensive preprocessing. Multi-model comparison studies indicate that model rankings remain context-dependent, varying across assets, time horizons, and market regimes \cite{b4}. Research on hybrid LSTM-GARCH architectures suggests that, even when GARCH parameters are incorporated directly as features, simpler models can achieve comparable predictive accuracy under certain data conditions \cite{b5}. Related work has also explored hybrid GARCH-ANN frameworks for cryptocurrency volatility prediction under non-Gaussian market conditions \cite{b17}. Yu et al. \cite{b14} demonstrated that preprocessing and signal decomposition alone can meaningfully improve forecasting outcomes in complex financial environments. These findings reinforce the view that predictive performance is shaped not only by model selection, but also by how data is structured and presented to the model.
+
+\subsection{Deep Learning Approaches and Their Limitations}
+Recurrent architectures --- including LSTMs, GRUs, and bidirectional variants --- have been widely applied to cryptocurrency forecasting, with reported improvements in accuracy over both classical and shallow methods \cite{b3}. Extensions incorporating attention mechanisms and convolutional components address temporal and structural dependencies alike \cite{b3}. More recently, Transformer-based architectures have been explored in financial time-series forecasting, though their computational cost and data requirements limit their usefulness in high-frequency, low-sample settings \cite{b3}. For LOB-specific tasks, models such as DeepLOB have demonstrated strong mid-price prediction accuracy on high-frequency order book data \cite{b15}. Research on benchmark LOB datasets further suggests that deep learning can capture signals from order flow that simpler methods consistently fail to identify \cite{b16}. A GRU-based framework applied to Bitcoin price prediction --- using price volatility, hash rate, and market sentiment as features --- found that GRU tends to outperform LSTM when training data is limited \cite{b17}. This is a particularly relevant finding for high-frequency extreme event prediction, where labeled observations are sparse. These advances come with real practical limitations. Such models demand large training sets, extensive hyperparameter search, and careful feature engineering. Comparison studies indicate that rankings across model classes are inconsistent across assets and evaluation windows, and that ensemble approaches do not reliably outperform the best individual model \cite{b13}. There is also a tendency to evaluate architectures under controlled conditions that do not reflect the distributional shifts or label sparsity encountered in real deployment \cite{b17}. Reported gains can be difficult to replicate once the data distribution shifts or labeled events become rare. These observations suggest that increasing architectural sophistication alone may not consistently improve performance in imbalanced, high-frequency settings. Deep learning nonetheless remains valuable where large-scale, stable datasets are available and continues to represent an important direction in financial forecasting.
+\subsection{Data-Level Challenges: The Underappreciated Half of the Problem}
+Despite widespread acknowledgment, data-level challenges in LOB prediction are rarely addressed in a coordinated way. Non-stationarity, microstructure noise, and class imbalance are typically noted in preprocessing sections and then set aside in favor of architectural contributions \cite{b3}. How much of the observed performance variability across models is actually attributable to data handling --- rather than model design --- remains underexplored. Class imbalance is among the most consequential of these issues. Price-moving events are comparatively rare in cryptocurrency markets, while most observations correspond to periods of minimal activity. Resampling strategies such as SMOTE and hybrid under/oversampling have been applied in related financial tasks, including credit risk assessment and cryptocurrency prediction \cite{b18}. However, these interventions are typically aimed at improving evaluation metrics, rather than examining how imbalance interacts with model stability or generalization. Combining SMOTE with Adaboost-SVM ensembles and time weighting has been shown to improve minority-class recall in financial distress prediction \cite{b18}. This offers a useful methodological reference for jointly optimizing oversampling and ensemble strategies under imbalanced conditions, though such approaches remain largely isolated rather than embedded in a principled pipeline. Evaluation methodology presents a further, related concern. Accuracy continues to be reported as a primary metric in imbalanced settings, where a classifier that predicts only the majority class can still appear to perform well \cite{b4}. Precision-recall AUC and F1-score provide far more informative assessments for rare extreme event detection. Standard train-test splits also disregard the temporal ordering of financial data, producing optimistic estimates that are unlikely to hold under realistic deployment conditions. Tashman \cite{b7} showed that rolling-origin evaluation provides more reliable forecasting assessment than fixed splits. Inoue et al. \cite{b8} further demonstrated that rolling-window selection is essential under the time-varying parameter conditions commonly observed in financial markets. A particularly underexplored issue concerns target formulation. Most studies define extreme events using fixed return thresholds or simple directional labels, without reference to the volatility regime in which an event occurs \cite{b9}. Financial markets exhibit well-documented volatility clustering, where extreme movements tend to concentrate in persistent high-variance regimes rather than appearing as isolated occurrences. Assigning labels based solely on return magnitude --- without accounting for surrounding market conditions --- produces target formulations that may be misaligned with the true structure of market risk. This misspecification makes the learning problem harder, particularly in high-frequency settings where the class distribution is already severely skewed. Across imbalance handling, stationarization, evaluation, and target formulation, existing work applies techniques in isolation rather than as coordinated components of a pipeline. No established approach exists for diagnosing dataset-specific properties and selecting appropriate interventions accordingly. This gap limits the reproducibility and generalizability of reported findings.
+\subsection{The Role of Sampling Frequency}
+
+Research in this area spans a wide range of temporal resolutions, from daily price series \cite{b17} and hourly data \cite{b2} to tick-by-tick LOB streams \cite{b15}. Model performance can be sensitive to this choice. High-frequency data preserves microstructure information that coarser resolutions discard, and the most appropriate model class may differ substantially across settings \cite{b10}. Temporal resolution shapes the character of predictive signals available to a model, with microstructure-driven patterns potentially weakening under aggregation. Less attention has been paid to how sampling frequency interacts with other dataset properties. A one-minute and a five-minute series derived from the same underlying LOB are likely to differ not only in granularity but also in their non-stationarity profile, noise level, and class distribution. Most studies treat their chosen resolution as sufficient without examining what may be lost or gained by varying it. This reinforces the broader observation that data representation choices --- of which temporal resolution is one example can be as consequential for predictive outcomes as model selection.
+
+
+\subsection{Volatility Forecasting Baselines and Label Leakage}
+
+Volatility is far more predictable than returns because of clustering, and two baselines have proven hard to beat. The GARCH(1,1) model \cite{bollerslev1986} captures persistence through a recursive conditional variance, and the heterogeneous autoregressive (HAR) model \cite{corsi2009} regresses realised volatility on its own averages over several horizons. Realised volatility computed from intraday returns is an accurate measure of latent volatility \cite{andersen1998}. Any machine learning model that claims to detect high-volatility episodes should therefore be compared with these baselines, and with the simplest persistence rule of all: tomorrow's volatility is high if today's is.
+
+Label leakage arises when information that would not be available at prediction time enters the training data or the target \cite{kaufman2012}. Kapoor and Narayanan \cite{kapoor2023} document leakage as a leading cause of irreproducible ML-based science across many fields. In finance, overlapping label and feature windows and thresholds estimated on the full sample are common forms; purging and embargoing training observations whose labels overlap the test period are standard remedies \cite{lopezdeprado2018}.
+
+\subsection{Research Gaps}
+
+Studies of extreme-event detection in cryptocurrency markets rarely (i) check whether a reformulated target is predictable from its own construction, (ii) compare learned models with persistence and GARCH/HAR baselines under the same protocol, or (iii) test whether reported gains survive longer samples and multiple assets. This paper addresses all three. Rather than proposing a new architecture, it treats the target, the baselines and the evaluation protocol as the objects of study.
+
+\section{Data}\label{sec:data}
+
+\subsection{Coinbase Limit Order Book Sample}
+
+The first dataset is a public one-minute LOB sample for BTC-USD, ETH-USD and ADA-USD on Coinbase Pro, from 7 to 19 April 2021 (BTC: 17{,}113 observations; ETH: 17{,}110; ADA: 17{,}109). It was recorded with the open-source \texttt{crypto-rl} toolkit \cite{sadighian2020}, which snapshots the order book from the exchange's websocket feed. Each observation has 156 fields: the mid-price, bid--ask spread, buy and sell volumes, and, for 15 price levels on each side, the distance from the mid-price and the resting, cancelled, limit and market-order notional. There are no missing values. Fig.~\ref{fig:price} shows the BTC mid-price and its 20-minute rolling volatility: the series moves from a calm, trending period to a sharp sell-off on 18 April, a regime shift that matters for evaluation (Section~\ref{sec:results}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_price_vol.pdf}
+\caption{BTC mid-price (top) and 20-minute rolling volatility of one-minute log returns (bottom), Coinbase LOB sample, 7--19 April 2021.}
+\label{fig:price}
+\end{figure}
+
+\subsection{Binance Two-Year Sample}
+
+To test whether conclusions hold over a longer horizon and several market regimes, we use Binance spot one-minute klines for BTCUSDT, ETHUSDT and ADAUSDT from 1 January 2023 to 31 December 2024, obtained from Binance's public data repository. Each series has 1{,}052{,}640 minutes; 80 missing minutes are forward-filled. These data provide close, high and low prices, quote volume and taker-buy quote volume, from which we derive the mid-price proxy (close), order-flow imbalance and a range-based volatility estimate. They contain no book depth, so the value of depth can only be tested on the LOB sample.
+
+\subsection{Return Properties}
+
+Table~\ref{tab:stats} summarises one-minute log returns. All series are heavy-tailed and negatively skewed, with excess kurtosis between 42 and 268, and all exhibit strong volatility clustering.
+
+\begin{table}[!t]
+\centering
+\caption{One-minute log-return statistics}
+\label{tab:stats}
+\begin{tabular}{llrrrr}
+\toprule
+Sample & Asset & $N$ & Std & Skew & Ex.\ kurt. \\
+\midrule
+\multirow{3}{*}{LOB 2021} & BTC & 17{,}113 & 0.00107 & $-3.03$ & 133.7 \\
+ & ETH & 17{,}110 & 0.00134 & $-0.85$ & 42.1 \\
+ & ADA & 17{,}109 & 0.00207 & $-0.19$ & 49.1 \\
+\midrule
+\multirow{3}{*}{Binance 23--24} & BTC & 1{,}052{,}640 & 0.00067 & $-0.73$ & 84.7 \\
+ & ETH & 1{,}052{,}640 & 0.00078 & $-2.11$ & 268.4 \\
+ & ADA & 1{,}052{,}640 & 0.00118 & $-1.81$ & 128.2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The Leaky Volatility-Aware Target}\label{sec:leak}
+
+\subsection{Definition}
+
+Let $p_t$ be the mid-price and $r_t=\log p_t-\log p_{t-1}$. The cumulative future return over horizon $H=3$ minutes is $R^{(H)}_t=\sum_{i=1}^{H} r_{t+i}$. The return-only baseline labels an observation extreme if
+\begin{equation}
+y^{\text{ret}}_t=\mathbb{1}\big[|R^{(H)}_t|>\tau\big],\qquad \tau=Q_{0.98}\big(|R^{(H)}|\big),
+\end{equation}
+which gives about 2\% positives. The volatility-aware target adds a regime indicator based on trailing volatility $\sigma_t=\mathrm{Std}(r_{t-w+1},\dots,r_t)$ with $w=20$:
+\begin{equation}
+y^{\text{vol}}_t=\mathbb{1}\big[|R^{(H)}_t|>\tau \;\lor\; \sigma_t>\sigma_{\text{thr}}\big],\qquad \sigma_{\text{thr}}=Q_{0.95}(\sigma).
+\label{eq:leaky}
+\end{equation}
+This raises the positive share to about 6\% (6.1\%, 6.2\% and 5.9\% for BTC, ETH and ADA).
+
+\subsection{Why It Leaks}
+
+$\sigma_t$ in~\eqref{eq:leaky} uses only returns up to time $t$. It is therefore not a property of the future but a deterministic function of information available at prediction time. Moreover, the feature set contains rolling standard deviations of returns over 5, 10, 30 and 100 minutes, which are near-copies of $\sigma_t$. The model can thus reproduce most of the label from its inputs without forecasting anything. Two further leaks compound the problem: $\tau$ and $\sigma_{\text{thr}}$ are quantiles of the full sample, including test periods, and the decision threshold was selected on the test fold itself.
+
+\subsection{Quantifying the Leak}
+
+Fig.~\ref{fig:leak} decomposes the positives of~\eqref{eq:leaky}. For BTC, ETH and ADA, 82\%, 81\% and 85\% of them satisfy $\sigma_t>\sigma_{\text{thr}}$ and are known at time $t$; only 15--19\% are positives purely because of a large future return. The correlation between $\sigma_t$ and the 30-minute volatility feature is 0.97 for all three assets.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_leak_composition.pdf}
+\caption{Composition of positive labels under the volatility-aware target~\eqref{eq:leaky}. Most positives are determined by trailing volatility and are known at prediction time.}
+\label{fig:leak}
+\end{figure}
+
+We first evaluate this target under a typical protocol (full-sample quantiles, XGBoost with \texttt{scale\_pos\_weight}, five-fold \texttt{TimeSeriesSplit}, threshold tuned on the test fold) and added a rule that involves no learning: rank observations by current $\sigma_t$. Table~\ref{tab:replication} and Fig.~\ref{fig:papertarget} report the results. The combined target appears to transform the problem: the return-only PR-AUC is near the random level, while the volatility-aware PR-AUC is far higher. But the no-learning rule scores 0.80--0.83, well above XGBoost (0.53--0.64). Removing all volatility features from XGBoost lowers its PR-AUC but leaves it far above the return-only result, because returns and absolute returns still proxy $\sigma_t$. The ``improvement'' from the volatility-aware target measures how well the model recovers its own input, not how well it detects future extremes.
+
+\begin{table}[!t]
+\centering
+\caption{Leaky target under a typical protocol (fold-mean PR-AUC)}
+\label{tab:replication}
+\begin{tabular}{llccc}
+\toprule
+Target & Model & BTC & ETH & ADA \\
+\midrule
+Return-only & XGBoost & 0.07 & 0.05 & 0.11 \\
+\midrule
+\multirow{3}{*}{Vol.-aware} & XGBoost (all features) & 0.53 & 0.55 & 0.64 \\
+ & XGBoost (no vol.\ features) & 0.42 & 0.33 & 0.42 \\
+ & Current $\sigma_t$, no learning & \textbf{0.80} & \textbf{0.82} & \textbf{0.83} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_paper_target.pdf}
+\caption{PR-AUC on the volatility-aware target under a typical protocol. Ranking by current volatility, with no model at all, beats XGBoost on every asset.}
+\label{fig:papertarget}
+\end{figure}
+
+\section{Corrected Methodology}\label{sec:method}
+
+\subsection{Leak-Free Targets}
+
+We define the event entirely in the future. Let $\sigma^{+}_t=\mathrm{Std}(r_{t+1},\dots,r_{t+W})$ be realised volatility over the next $W=20$ minutes. Two thresholds are used:
+\begin{align}
+y^{\text{fix}}_t &= \mathbb{1}\big[\sigma^{+}_t>Q_{0.95}(\sigma^{+}_{\text{train}})\big], \label{eq:fix}\\
+y^{\text{adp}}_t &= \mathbb{1}\big[\sigma^{+}_t>Q_{0.95}(\sigma_{t-L+1},\dots,\sigma_t)\big]. \label{eq:adp}
+\end{align}
+In~\eqref{eq:fix} the quantile is computed on the training fold only. In~\eqref{eq:adp} it is a rolling quantile of \emph{past} 20-minute volatility over a look-back $L$ of seven days for Binance and about 1.2 days for the shorter LOB sample. The adaptive target asks whether the next 20 minutes will be unusually volatile relative to the recent past, which keeps the event rate stable across regimes without using future information.
+
+\subsection{Models and Feature Sets}
+
+\begin{itemize}
+\item \textbf{Persistence:} the score is current $\sigma_t$; no parameters are fitted.
+\item \textbf{GARCH(1,1):} zero-mean GARCH(1,1) with Student-$t$ innovations \cite{bollerslev1986}, fitted on each training fold and run forward over the test period with fixed parameters. The score is the one-step conditional volatility $\hat\sigma_{t+1|t}$; because multi-step GARCH forecasts are monotone in $\hat\sigma_{t+1|t}$, this ranking equals that of the $W$-step forecast.
+\item \textbf{HAR set:} log realised volatility over 5, 30, 120 and 480 minutes, $|r_t|$, and time-of-day ($\sin$/$\cos$), following the multi-horizon idea of \cite{corsi2009}.
+\item \textbf{Full set (no depth):} HAR set plus lagged returns (1, 2, 3, 5, 10), return differences, rolling volatility (5, 10, 30, 100) and its 5/100 ratio, momentum (3, 5, 7, 10, 30), lagged return sign, share of positive returns, order-flow imbalance $(B_t-S_t)/(B_t+S_t)$ and its change, log volume, and, for Binance, a 30-minute Parkinson range estimator.
+\item \textbf{Full set (with depth, LOB only):} the above plus spread, its change and rolling volatility, log notional depth over the top five levels on each side, and depth imbalance.
+\end{itemize}
+Each learned feature set is fitted with $L_2$-regularised logistic regression on standardised inputs and with XGBoost \cite{chen2016} (depth 3, learning rate 0.03, minimum child weight 20, $\lambda=5$, row and column subsampling 0.8, up to 2{,}000 trees with early stopping after 100 rounds on PR-AUC, measured on the last 20\% of the training fold).
+
+\subsection{Evaluation Protocol}
+
+We use five-fold expanding-window cross-validation. Training observations within $W+1=21$ minutes of the test period are purged so that no training label overlaps the test window \cite{lopezdeprado2018}. All quantiles, scalers, early-stopping decisions and GARCH parameters come from training data only. The primary metric is PR-AUC (average precision), which is appropriate for rare events \cite{saito2015}. Because the event rate differs across folds, we also report lift (PR-AUC divided by prevalence) and ROC-AUC. To compare two models we pool out-of-sample predictions, rank-normalise each model's scores within folds, and apply a paired moving-block bootstrap \cite{kunsch1989} to the difference in PR-AUC, with 60-minute blocks and 200 replications for the LOB sample and one-day blocks and 100 replications for Binance. We report 95\% percentile intervals.
+
+\section{Results}\label{sec:results}
+
+\subsection{Twelve Days of LOB Data}
+
+Table~\ref{tab:main} (left) reports fold-mean PR-AUC for the fixed-threshold target~\eqref{eq:fix}. GARCH(1,1) is the best model on all three assets (0.51, 0.58, 0.59), followed closely by the persistence rule. Every learned model is worse, and XGBoost is worst: between 0.31 and 0.45. The paired tests in Table~\ref{tab:tests} confirm that the full XGBoost model is significantly worse than persistence on all three assets. Adding order-book depth to the full feature set does not help: the differences are $+0.004$, $+0.018$ and $-0.019$ for XGBoost, with intervals that include zero, and $0.000$, $0.000$ and $-0.024$ for logistic regression.
+
+Training-fold thresholds also expose the regime shift visible in Fig.~\ref{fig:price}. Under~\eqref{eq:fix} the test-fold event rate averages 15--22\% instead of the nominal 5\%, because later folds are more volatile than the data the thresholds were estimated on. Full-sample quantiles, as used in the leaky protocol, hide this drift.
+
+\subsection{Two Years of Binance Data}
+
+The picture reverses with a longer sample (Table~\ref{tab:main}, right). The persistence rule is now the weakest model and GARCH improves on it significantly for every asset. Every learned model in turn beats GARCH, and XGBoost on the full feature set is best for all three assets: PR-AUC 0.50 vs.\ 0.45 for BTC, 0.50 vs.\ 0.46 for ETH and 0.62 vs.\ 0.58 for ADA, a relative gain of 7--11\%. Fig.~\ref{fig:step2} shows the contrast between the two samples relative to GARCH.
+
+The nested comparison isolates the value of order flow. Adding return, momentum and order-flow features to the HAR set improves PR-AUC by $+0.032$, $+0.024$ and $+0.025$ for XGBoost, all with intervals excluding zero (Table~\ref{tab:tests}). Order flow therefore carries information about near-term volatility beyond what past volatility already explains, but this only becomes measurable with enough data.
+
+\begin{table}[!t]
+\centering
+\caption{Fold-mean PR-AUC for detecting high volatility over the next 20 minutes (fixed threshold, corrected protocol). Best per column in bold.}
+\label{tab:main}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Coinbase LOB, 12 days (2021)} & \multicolumn{3}{c}{Binance, 2 years (2023--2024)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Model & BTC & ETH & ADA & BTC & ETH & ADA \\
+\midrule
+Prevalence (random PR-AUC) & 0.151 & 0.193 & 0.218 & 0.058 & 0.071 & 0.089 \\
+\midrule
+Persistence (current $\sigma_t$) & 0.494 & 0.552 & 0.570 & 0.416 & 0.433 & 0.545 \\
+GARCH(1,1) & \textbf{0.505} & \textbf{0.580} & \textbf{0.594} & 0.449 & 0.462 & 0.579 \\
+Logistic, HAR set & 0.406 & 0.476 & 0.573 & 0.455 & 0.474 & 0.590 \\
+XGBoost, HAR set & 0.350 & 0.306 & 0.435 & 0.457 & 0.473 & 0.593 \\
+Logistic, full (no depth) & 0.343 & 0.476 & 0.542 & 0.483 & 0.498 & 0.614 \\
+XGBoost, full (no depth) & 0.346 & 0.354 & 0.454 & \textbf{0.496} & \textbf{0.501} & \textbf{0.622} \\
+Logistic, full + depth & 0.342 & 0.475 & 0.513 & -- & -- & -- \\
+XGBoost, full + depth & 0.352 & 0.350 & 0.439 & -- & -- & -- \\
+\midrule
+ROC-AUC, GARCH(1,1) & 0.818 & 0.833 & 0.848 & 0.892 & 0.877 & 0.910 \\
+ROC-AUC, XGBoost full & 0.748 & 0.686 & 0.790 & 0.898 & 0.887 & 0.918 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!t]
+\centering
+\caption{Paired moving-block bootstrap: difference in pooled PR-AUC (model A minus model B) with 95\% interval. Intervals excluding zero are in bold.}
+\label{tab:tests}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{llccc}
+\toprule
+Sample & Comparison (A vs.\ B) & BTC & ETH & ADA \\
+\midrule
+\multirow{4}{*}{LOB 12 days} & GARCH vs.\ persistence & $+0.014$ [$-0.015$, $+0.040$] & $\mathbf{+0.026}$ [$+0.011$, $+0.040$] & $\mathbf{+0.021}$ [$+0.009$, $+0.037$] \\
+ & XGB full vs.\ persistence & $\mathbf{-0.153}$ [$-0.218$, $-0.092$] & $\mathbf{-0.190}$ [$-0.259$, $-0.117$] & $\mathbf{-0.109}$ [$-0.171$, $-0.029$] \\
+ & XGB full vs.\ XGB HAR (order flow) & $-0.004$ [$-0.038$, $+0.025$] & $\mathbf{+0.052}$ [$+0.014$, $+0.093$] & $+0.017$ [$-0.041$, $+0.070$] \\
+ & XGB + depth vs.\ XGB full (depth) & $+0.004$ [$-0.007$, $+0.021$] & $+0.018$ [$-0.006$, $+0.044$] & $-0.019$ [$-0.041$, $+0.006$] \\
+\midrule
+\multirow{3}{*}{Binance 2 years} & GARCH vs.\ persistence & $\mathbf{+0.027}$ [$+0.024$, $+0.031$] & $\mathbf{+0.025}$ [$+0.021$, $+0.030$] & $\mathbf{+0.029}$ [$+0.025$, $+0.032$] \\
+ & XGB full vs.\ persistence & $\mathbf{+0.066}$ [$+0.053$, $+0.078$] & $\mathbf{+0.059}$ [$+0.048$, $+0.069$] & $\mathbf{+0.061}$ [$+0.052$, $+0.069$] \\
+ & XGB full vs.\ XGB HAR (order flow) & $\mathbf{+0.032}$ [$+0.025$, $+0.040$] & $\mathbf{+0.024}$ [$+0.017$, $+0.031$] & $\mathbf{+0.025}$ [$+0.018$, $+0.031$] \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_step2_relative.pdf}
+\caption{Fold-mean PR-AUC of each model relative to GARCH(1,1), fixed-threshold target. On 12 days of LOB data (left) no learned model reaches GARCH; on two years of Binance data (right) every learned model exceeds it.}
+\label{fig:step2}
+\end{figure}
+
+Fig.~\ref{fig:pr} shows precision--recall curves for the last test fold of each sample. On the LOB sample, GARCH and persistence dominate XGBoost over almost the whole recall range; on Binance, the learned models dominate GARCH, which in turn dominates persistence, at every recall level, so the PR-AUC gains are not driven by a narrow region of the curve.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_pr_curves.pdf}
+\caption{Precision--recall curves on the last test fold, BTC, fixed-threshold target. Dashed line: event rate (random classifier).}
+\label{fig:pr}
+\end{figure}
+
+\subsection{Performance Versus Training Length}
+
+The two samples differ in exchange, period and length. To isolate length, we hold the market and test period fixed: the last four months of the Binance data (September--December 2024), adaptive target~\eqref{eq:adp}. We then train each model on windows of 12 days to 20 months ending just before the test period (with the same purge). Fig.~\ref{fig:learning} shows the result. GARCH is essentially flat (BTC PR-AUC 0.37--0.39), because its three parameters are well estimated from 12 days. With 12 days of training data, XGBoost is below GARCH on all three assets (BTC 0.35 vs.\ 0.39, ETH 0.32 vs.\ 0.38, ADA 0.18 vs.\ 0.28), reproducing the LOB result on a different exchange and period. As the window grows, the learned models overtake GARCH: from three months for BTC (XGBoost 0.41 vs.\ 0.38, rising to 0.43), from six months for ETH (0.41 vs.\ 0.38), and between six and twelve months for ADA (logistic, full set, 0.31 vs.\ 0.28 at twelve months). The failure of machine learning on the short sample is therefore a matter of sample length, not of the particular market.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\textwidth]{fig_learning_curve.pdf}
+\caption{PR-AUC on a fixed test period (Sep--Dec 2024) as a function of training-window length, Binance data, adaptive target. GARCH(1,1) needs little data; learned models overtake it once several months of data are available.}
+\label{fig:learning}
+\end{figure}
+
+\subsection{Regime-Adaptive Target}
+
+The adaptive target~\eqref{eq:adp} keeps the test-fold event rate close to its nominal level (5.4--5.7\% on Binance and 7.5--8.7\% on the LOB sample, against 5.8--21.8\% for the fixed target). Fig.~\ref{fig:drift} illustrates the difference on BTC: with a fixed threshold the weekly event rate swings between 0 and 29\%, whereas the adaptive threshold keeps it near the nominal 5\%. The ranking of models is unchanged. On the LOB sample, GARCH again leads (PR-AUC 0.35, 0.36, 0.35 for BTC, ETH, ADA) and XGBoost trails (0.19--0.24). On Binance, XGBoost with the full feature set leads (0.40, 0.38, 0.34) ahead of GARCH (0.37, 0.35, 0.33). Full results are available in the code repository.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig_event_rate_drift.pdf}
+\caption{Weekly event rate for BTC (Binance, 2023--2024) under a fixed threshold estimated on the first training fold and under the regime-adaptive threshold. Dashed line: nominal 5\%.}
+\label{fig:drift}
+\end{figure}
+
+\section{Discussion}\label{sec:disc}
+
+\subsection{Leakage Checks for Volatility-Based Targets}
+
+The central lesson of Section~\ref{sec:leak} is general. Any target that mixes future outcomes with a contemporaneous state variable can be partly solved by reading that variable from the inputs. A simple safeguard detects this: score the target with a no-learning rule built from the state variable. If that rule rivals the model, the target is leaking. We recommend this check, together with train-only quantiles and purging, whenever a target is redefined to reduce class imbalance.
+
+\subsection{Data Length Versus Model Complexity}
+
+It is often argued that target design matters more than model complexity. Our corrected results support a more specific statement: once the target is leak-free, the length of the sample matters more than either. With 12 days of one-minute data, flexible models overfit a single, drifting regime and lose to a two-parameter GARCH. With two years, the same models extract a modest but robust gain from order flow. Studies that evaluate machine learning on short high-frequency samples, which is common for LOB data, risk concluding that models fail when they lack the data, or that they succeed when the evaluation leaks.
+
+\subsection{Order Flow and Book Depth}
+
+On the long sample, taker order-flow imbalance and volume improve volatility detection beyond past volatility on all three assets. Book depth, by contrast, adds nothing detectable on the 12-day LOB sample. Given that nothing beats GARCH on that sample, this null result reflects limited power rather than evidence that depth is uninformative.
+
+\subsection{Limitations}
+
+The LOB sample covers 12 days, and free long-horizon depth data were not available, so the value of depth remains open. Binance klines provide close prices rather than true mid-prices. The detection horizon (20 minutes) and threshold (95th percentile) are fixed; other horizons may behave differently. We do not evaluate an economic use of the forecasts, such as risk-limit or market-making decisions, and deep sequence models were not included; given the results on the short sample, they would require the longer data to be assessed fairly.
+
+\section{Conclusion}
+
+A volatility-aware target that combines large future returns with a contemporaneous high-volatility indicator leaks: most of its positives are known at prediction time, and a no-learning rule detects them better than XGBoost. The large PR-AUC gain such a target appears to deliver is an artefact of that leakage. Reformulated as detection of high realised volatility over the next 20 minutes and evaluated with purged cross-validation and proper baselines, the task is predictable well above chance. Whether machine learning adds value depends on the data: on 12 days of LOB data GARCH(1,1) is best, while on two years of Binance data gradient boosting with order-flow features beats GARCH by 7--11\% in PR-AUC on BTC, ETH and ADA. Future work should test book-depth features on long LOB histories, extend the analysis to other horizons and assets, and evaluate the economic value of the forecasts.
+
+\section*{Data Availability Statement}
+The LOB sample is publicly available on Kaggle (``High frequency crypto limit order book data''); the Binance data are available from Binance's public data repository. All code, intermediate results and figures are available at \url{https://github.com/hmdsahed/extreme-price-movement}.
+
+\section*{Conflict of Interest Statement}
+The authors declare no conflicts of interest.
+
+\section*{Funding}
+No funding was received for conducting this study.
+
+\section*{Author Contributions}
+Haris Md Sahed: Conceptualization, Methodology, Software, Formal analysis, Writing -- original draft. Maorufa Zaman: Data curation, Investigation, Validation, Visualization, Writing -- review \& editing. Both authors read and approved the final manuscript.
+
+\begin{thebibliography}{99}
+
+\bibitem{b1} Z. Zhang, S. Zohren, and S. Roberts, ``DeepLOB: Deep Convolutional Neural Networks for Limit Order Books,'' \textit{IEEE Trans. Signal Process.}, vol. 67, no. 11, pp. 3001--3012, 2019, doi: 10.1109/TSP.2019.2907260.
+
+\bibitem{b2} H. Sebastiao and P. Godinho, ``Forecasting and trading cryptocurrencies with machine learning under changing market conditions,'' \textit{Financ. Innov.}, vol. 7, no. 3, 2021, doi: 10.1186/s40854-020-00217-x.
+
+\bibitem{b3} P. L. Seabe, C. R. B. Moutsinga, and E. Pindza, ``Forecasting Cryptocurrency Prices Using LSTM, GRU, and Bi-Directional LSTM: A Deep Learning Approach,'' \textit{Fractal Fract.}, vol. 7, no. 2, Art. no. 203, 2023, doi: 10.3390/fractalfract7020203.
+
+\bibitem{b4} G. Dudek, P. Fiszeder, P. Kobus, and W. Orzeszko, ``Forecasting cryptocurrencies volatility using statistical and machine learning methods: A comparative study,'' \textit{Appl. Soft Comput.}, vol. 151, Art. no. 111132, 2024, doi: 10.1016/j.asoc.2023.111132.
+
+\bibitem{b5} A. Garcia-Medina and E. Aguayo-Moreno, ``LSTM-GARCH Hybrid Model for the Prediction of Volatility in Cryptocurrency Portfolios,'' \textit{Comput. Econ.}, vol. 63, pp. 1511--1542, 2024, doi: 10.1007/s10614-023-10373-8.
+
+\bibitem{b6} H. M. Sahed, M. A. S. Showrob, and F. Ozaydin, ``Evaluation of Machine Learning and Deep Learning Models for Extreme Climate Event Forecasting,'' in \textit{Proc. 2025 Int. Conf. Advanced Machine Learning and Data Science (AMLDS)}, 2025, pp. 484--489, doi: 10.1109/AMLDS63918.2025.11159347.
+
+\bibitem{b7} L. J. Tashman, ``Out-of-sample tests of forecasting accuracy: An analysis and review,'' \textit{Int. J. Forecast.}, vol. 16, no. 4, pp. 437--450, 2000, doi: 10.1016/S0169-2070(00)00065-0.
+
+\bibitem{b8} A. Inoue, L. Jin, and B. Rossi, ``Rolling window selection for out-of-sample forecasting with time-varying parameters,'' \textit{J. Econometrics}, vol. 196, no. 1, pp. 55--67, 2017, doi: 10.1016/j.jeconom.2016.03.006.
+
+\bibitem{b9} T. A. Borges and R. F. Neves, ``Ensemble of machine learning algorithms for cryptocurrency investment with different data resampling methods,'' \textit{Appl. Soft Comput.}, vol. 90, Art. no. 106187, 2020, doi: 10.1016/j.asoc.2020.106187.
+
+\bibitem{b10} F. Fang \textit{et al.}, ``Ascertaining price formation in cryptocurrency markets with machine learning,'' \textit{Eur. J. Finance}, vol. 30, pp. 78--100, 2024, doi: 10.1080/1351847X.2021.1908390.
+
+\bibitem{b11} F. Rodrigues and M. Machado, ``High-Frequency Cryptocurrency Price Forecasting Using Machine Learning Models: A Comparative Study,'' \textit{Information}, vol. 16, no. 4, Art. no. 300, 2025, doi: 10.3390/info16040300.
+
+\bibitem{b12} Y. Huang \textit{et al.}, ``Evaluating Cryptocurrency Market Risk on the Blockchain: An Empirical Study Using the ARMA-GARCH-VaR Model,'' \textit{IEEE Open J. Comput. Soc.}, vol. 5, pp. 83--94, 2024, doi: 10.1109/OJCS.2024.3370603.
+
+\bibitem{b13} K. Murray, A. Rossi, D. Carraro, and A. Visentin, ``On Forecasting Cryptocurrency Prices: A Comparison of Machine Learning, Deep Learning, and Ensembles,'' \textit{Forecasting}, vol. 5, no. 1, pp. 196--209, 2023, doi: 10.3390/forecast5010010.
+
+\bibitem{b14} H. Yu, L. J. Ming, R. Sumei, and Z. Shuping, ``A Hybrid Model for Financial Time Series Forecasting: Integration of EWT, ARIMA With The Improved ABC Optimized ELM,'' \textit{IEEE Access}, vol. 8, pp. 84501--84518, 2020, doi: 10.1109/ACCESS.2020.2987547.
+
+\bibitem{b15} A. Ntakaris, M. Magris, J. Kanniainen, M. Gabbouj, and A. Iosifidis, ``Benchmark dataset for mid-price forecasting of limit order book data with machine learning methods,'' \textit{J. Forecast.}, vol. 37, no. 8, pp. 852--866, 2018, doi: 10.1002/for.2543.
+
+\bibitem{b16} A. Dutta, S. Kumar, and M. Basu, ``A Gated Recurrent Unit Approach to Bitcoin Price Prediction,'' \textit{J. Risk Financ. Manag.}, vol. 13, no. 2, Art. no. 23, 2020, doi: 10.3390/jrfm13020023.
+
+\bibitem{b17} F. Mostafa, P. Saha, M. R. Islam, and N. Nguyen, ``GJR-GARCH Volatility Modeling under NIG and ANN for Predicting Top Cryptocurrencies,'' \textit{J. Risk Financ. Manag.}, vol. 14, no. 9, Art. no. 421, 2021, doi: 10.3390/jrfm14090421.
+
+\bibitem{b18} J. Sun, H. Li, H. Fujita, B. Fu, and W. Ai, ``Class-imbalanced dynamic financial distress prediction based on Adaboost-SVM ensemble combined with SMOTE and time weighting,'' \textit{Inf. Fusion}, vol. 54, pp. 128--144, 2020, doi: 10.1016/j.inffus.2019.07.006.
+
+
+\bibitem{bollerslev1986} T. Bollerslev, ``Generalized autoregressive conditional heteroskedasticity,'' \textit{J. Econometrics}, vol. 31, no. 3, pp. 307--327, 1986, doi: 10.1016/0304-4076(86)90063-1.
+
+\bibitem{corsi2009} F. Corsi, ``A simple approximate long-memory model of realized volatility,'' \textit{J. Financ. Econometrics}, vol. 7, no. 2, pp. 174--196, 2009, doi: 10.1093/jjfinec/nbp001.
+
+\bibitem{andersen1998} T. G. Andersen and T. Bollerslev, ``Answering the skeptics: Yes, standard volatility models do provide accurate forecasts,'' \textit{Int. Econ. Rev.}, vol. 39, no. 4, pp. 885--905, 1998, doi: 10.2307/2527343.
+
+\bibitem{cont2001} R. Cont, ``Empirical properties of asset returns: Stylized facts and statistical issues,'' \textit{Quant. Finance}, vol. 1, no. 2, pp. 223--236, 2001, doi: 10.1080/713665670.
+
+\bibitem{kaufman2012} S. Kaufman, S. Rosset, C. Perlich, and O. Stitelman, ``Leakage in data mining: Formulation, detection, and avoidance,'' \textit{ACM Trans. Knowl. Discov. Data}, vol. 6, no. 4, Art. no. 15, 2012, doi: 10.1145/2382577.2382579.
+
+\bibitem{kapoor2023} S. Kapoor and A. Narayanan, ``Leakage and the reproducibility crisis in machine-learning-based science,'' \textit{Patterns}, vol. 4, no. 9, Art. no. 100804, 2023, doi: 10.1016/j.patter.2023.100804.
+
+\bibitem{lopezdeprado2018} M. L\'opez de Prado, \textit{Advances in Financial Machine Learning}. Hoboken, NJ, USA: Wiley, 2018.
+
+\bibitem{kunsch1989} H. R. K\"unsch, ``The jackknife and the bootstrap for general stationary observations,'' \textit{Ann. Statist.}, vol. 17, no. 3, pp. 1217--1241, 1989, doi: 10.1214/aos/1176347265.
+
+\bibitem{saito2015} T. Saito and M. Rehmsmeier, ``The precision-recall plot is more informative than the ROC plot when evaluating binary classifiers on imbalanced datasets,'' \textit{PLoS ONE}, vol. 10, no. 3, Art. no. e0118432, 2015, doi: 10.1371/journal.pone.0118432.
+
+\bibitem{chen2016} T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \textit{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discov. Data Min.}, 2016, pp. 785--794, doi: 10.1145/2939672.2939785.
+
+\bibitem{sadighian2020} J. Sadighian, ``Extending deep reinforcement learning frameworks in cryptocurrency market making,'' arXiv:2004.06985, 2020.
+
+\end{thebibliography}
+\end{document}

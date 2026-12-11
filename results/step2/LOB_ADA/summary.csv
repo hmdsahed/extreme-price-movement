@@ -1,0 +1,17 @@
+target,model,prevalence,pr_auc,lift,roc_auc
+future_vol,garch11,0.2175,0.5938,3.8751,0.8476
+future_vol,logit_full,0.2175,0.5131,3.1985,0.799
+future_vol,logit_full_no_lob,0.2175,0.5419,3.6786,0.8072
+future_vol,logit_har,0.2175,0.573,3.8421,0.8435
+future_vol,naive_current_vol,0.2175,0.5703,3.5935,0.8368
+future_vol,xgb_full,0.2175,0.4391,2.3381,0.7803
+future_vol,xgb_full_no_lob,0.2175,0.4538,2.5012,0.7899
+future_vol,xgb_har,0.2175,0.435,2.8268,0.7844
+future_vol_adaptive,garch11,0.0751,0.3537,4.6934,0.8076
+future_vol_adaptive,logit_full,0.0751,0.2636,3.7249,0.7297
+future_vol_adaptive,logit_full_no_lob,0.0751,0.2747,3.827,0.7384
+future_vol_adaptive,logit_har,0.0751,0.2636,3.5347,0.7698
+future_vol_adaptive,naive_current_vol,0.0751,0.3299,4.366,0.7868
+future_vol_adaptive,xgb_full,0.0751,0.1946,2.6201,0.6983
+future_vol_adaptive,xgb_full_no_lob,0.0751,0.2008,2.8201,0.7227
+future_vol_adaptive,xgb_har,0.0751,0.1384,1.8711,0.6334

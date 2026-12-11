@@ -1,0 +1,55 @@
+  future_vol fold 0 done
+  future_vol fold 1 done
+  future_vol fold 2 done
+  future_vol fold 3 done
+  future_vol fold 4 done
+  future_vol_adaptive fold 0 done
+  future_vol_adaptive fold 1 done
+  future_vol_adaptive fold 2 done
+  future_vol_adaptive fold 3 done
+  future_vol_adaptive fold 4 done
+                                       prevalence  pr_auc   lift  roc_auc
+target              model                                                
+future_vol          garch11                 0.217   0.594  3.875    0.848
+                    logit_full              0.217   0.513  3.199    0.799
+                    logit_full_no_lob       0.217   0.542  3.679    0.807
+                    logit_har               0.217   0.573  3.842    0.844
+                    naive_current_vol       0.217   0.570  3.593    0.837
+                    xgb_full                0.217   0.439  2.338    0.780
+                    xgb_full_no_lob         0.217   0.454  2.501    0.790
+                    xgb_har                 0.217   0.435  2.827    0.784
+future_vol_adaptive garch11                 0.075   0.354  4.693    0.808
+                    logit_full              0.075   0.264  3.725    0.730
+                    logit_full_no_lob       0.075   0.275  3.827    0.738
+                    logit_har               0.075   0.264  3.535    0.770
+                    naive_current_vol       0.075   0.330  4.366    0.787
+                    xgb_full                0.075   0.195  2.620    0.698
+                    xgb_full_no_lob         0.075   0.201  2.820    0.723
+                    xgb_har                 0.075   0.138  1.871    0.633
+             target             model                vs  delta_pooled_pr_auc  ci_lo  ci_hi  p_value
+         future_vol           garch11 naive_current_vol                0.021  0.009  0.037    0.000
+         future_vol         logit_har naive_current_vol               -0.001 -0.060  0.054    0.520
+         future_vol           xgb_har naive_current_vol               -0.126 -0.197 -0.037    0.995
+         future_vol logit_full_no_lob naive_current_vol               -0.037 -0.107  0.040    0.850
+         future_vol   xgb_full_no_lob naive_current_vol               -0.109 -0.171 -0.029    0.995
+         future_vol        logit_full naive_current_vol               -0.061 -0.125  0.015    0.945
+         future_vol          xgb_full naive_current_vol               -0.128 -0.185 -0.040    1.000
+         future_vol logit_full_no_lob         logit_har               -0.037 -0.077  0.009    0.945
+         future_vol        logit_full         logit_har               -0.061 -0.102 -0.016    0.995
+         future_vol   xgb_full_no_lob           xgb_har                0.016 -0.041  0.070    0.345
+         future_vol          xgb_full           xgb_har               -0.002 -0.049  0.040    0.565
+         future_vol        logit_full logit_full_no_lob               -0.024 -0.042 -0.006    0.995
+         future_vol          xgb_full   xgb_full_no_lob               -0.019 -0.041  0.006    0.905
+future_vol_adaptive           garch11 naive_current_vol                0.026  0.001  0.049    0.025
+future_vol_adaptive         logit_har naive_current_vol               -0.086 -0.156 -0.005    0.990
+future_vol_adaptive           xgb_har naive_current_vol               -0.183 -0.289 -0.076    1.000
+future_vol_adaptive logit_full_no_lob naive_current_vol               -0.093 -0.211  0.011    0.955
+future_vol_adaptive   xgb_full_no_lob naive_current_vol               -0.124 -0.261 -0.009    0.990
+future_vol_adaptive        logit_full naive_current_vol               -0.103 -0.215  0.001    0.970
+future_vol_adaptive          xgb_full naive_current_vol               -0.136 -0.264 -0.036    0.995
+future_vol_adaptive logit_full_no_lob         logit_har               -0.007 -0.060  0.037    0.670
+future_vol_adaptive        logit_full         logit_har               -0.018 -0.072  0.029    0.800
+future_vol_adaptive   xgb_full_no_lob           xgb_har                0.058  0.015  0.111    0.000
+future_vol_adaptive          xgb_full           xgb_har                0.047  0.003  0.102    0.015
+future_vol_adaptive        logit_full logit_full_no_lob               -0.010 -0.030  0.006    0.930
+future_vol_adaptive          xgb_full   xgb_full_no_lob               -0.011 -0.026  0.004    0.920

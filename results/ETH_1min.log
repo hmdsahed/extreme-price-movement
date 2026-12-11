@@ -1,0 +1,100 @@
+LEAK DIAGNOSTICS {
+  "n": 17087,
+  "baseline_prevalence": 0.02005027181855381,
+  "paper_target_prevalence": 0.06156727336571663,
+  "share_of_paper_positives_determined_at_t": 0.8127376425855514,
+  "share_of_paper_positives_from_future_return_only": 0.18726235741444866,
+  "corr_label_sigma_vs_feature_vol30": 0.9652841089649369
+}
+  [paper] baseline_return fold 0 done
+  [paper] baseline_return fold 1 done
+  [paper] baseline_return fold 2 done
+  [paper] baseline_return fold 3 done
+  [paper] baseline_return fold 4 done
+  [paper] paper_volaware_LEAKY fold 0 done
+  [paper] paper_volaware_LEAKY fold 1 done
+  [paper] paper_volaware_LEAKY fold 2 done
+  [paper] paper_volaware_LEAKY fold 3 done
+  [paper] paper_volaware_LEAKY fold 4 done
+  [paper] future_vol fold 0 done
+  [paper] future_vol fold 1 done
+  [paper] future_vol fold 2 done
+  [paper] future_vol fold 3 done
+  [paper] future_vol fold 4 done
+  [paper] future_return_or_vol fold 0 done
+  [paper] future_return_or_vol fold 1 done
+  [paper] future_return_or_vol fold 2 done
+  [paper] future_return_or_vol fold 3 done
+  [paper] future_return_or_vol fold 4 done
+
+===  PAPER PROTOCOL
+                                        prevalence  pr_auc  ...  recall     f1
+target               model                                  ...               
+baseline_return      logit_all               0.023   0.129  ...   0.340  0.128
+                     naive_current_vol       0.023   0.117  ...   0.650  0.125
+                     rf_all                  0.023   0.110  ...   0.236  0.095
+                     xgb_all                 0.023   0.049  ...   0.108  0.060
+                     xgb_no_vol              0.023   0.059  ...   0.108  0.078
+future_return_or_vol logit_all               0.066   0.255  ...   0.545  0.191
+                     naive_current_vol       0.066   0.216  ...   0.824  0.180
+                     rf_all                  0.066   0.242  ...   0.468  0.181
+                     xgb_all                 0.066   0.180  ...   0.320  0.126
+                     xgb_no_vol              0.066   0.171  ...   0.343  0.148
+future_vol           logit_all               0.058   0.237  ...   0.437  0.169
+                     naive_current_vol       0.058   0.201  ...   0.740  0.155
+                     rf_all                  0.058   0.214  ...   0.347  0.143
+                     xgb_all                 0.058   0.159  ...   0.287  0.118
+                     xgb_no_vol              0.058   0.146  ...   0.270  0.131
+paper_volaware_LEAKY logit_all               0.070   0.586  ...   0.824  0.281
+                     naive_current_vol       0.070   0.818  ...   0.886  0.279
+                     rf_all                  0.070   0.590  ...   0.749  0.234
+                     xgb_all                 0.070   0.551  ...   0.683  0.258
+                     xgb_no_vol              0.070   0.328  ...   0.533  0.211
+
+[20 rows x 8 columns]
+  [corrected] baseline_return fold 0 done
+  [corrected] baseline_return fold 1 done
+  [corrected] baseline_return fold 2 done
+  [corrected] baseline_return fold 3 done
+  [corrected] baseline_return fold 4 done
+  [corrected] paper_volaware_LEAKY fold 0 done
+  [corrected] paper_volaware_LEAKY fold 1 done
+  [corrected] paper_volaware_LEAKY fold 2 done
+  [corrected] paper_volaware_LEAKY fold 3 done
+  [corrected] paper_volaware_LEAKY fold 4 done
+  [corrected] future_vol fold 0 done
+  [corrected] future_vol fold 1 done
+  [corrected] future_vol fold 2 done
+  [corrected] future_vol fold 3 done
+  [corrected] future_vol fold 4 done
+  [corrected] future_return_or_vol fold 0 done
+  [corrected] future_return_or_vol fold 1 done
+  [corrected] future_return_or_vol fold 2 done
+  [corrected] future_return_or_vol fold 3 done
+  [corrected] future_return_or_vol fold 4 done
+
+===  CORRECTED PROTOCOL
+                                        prevalence  pr_auc  ...  recall     f1
+target               model                                  ...               
+baseline_return      logit_all               0.047   0.166  ...   0.384  0.158
+                     naive_current_vol       0.047   0.156  ...   0.593  0.166
+                     rf_all                  0.047   0.152  ...   0.262  0.154
+                     xgb_all                 0.047   0.084  ...   0.093  0.095
+                     xgb_no_vol              0.047   0.088  ...   0.089  0.088
+future_return_or_vol logit_all               0.142   0.440  ...   0.742  0.336
+                     naive_current_vol       0.142   0.414  ...   0.869  0.302
+                     rf_all                  0.142   0.415  ...   0.737  0.334
+                     xgb_all                 0.142   0.329  ...   0.658  0.308
+                     xgb_no_vol              0.142   0.359  ...   0.703  0.327
+future_vol           logit_all               0.127   0.413  ...   0.689  0.331
+                     naive_current_vol       0.127   0.401  ...   0.819  0.321
+                     rf_all                  0.127   0.382  ...   0.715  0.316
+                     xgb_all                 0.127   0.304  ...   0.552  0.291
+                     xgb_no_vol              0.127   0.337  ...   0.635  0.322
+paper_volaware_LEAKY logit_all               0.149   0.809  ...   0.939  0.405
+                     naive_current_vol       0.149   0.776  ...   0.973  0.308
+                     rf_all                  0.149   0.826  ...   0.930  0.436
+                     xgb_all                 0.149   0.816  ...   0.919  0.454
+                     xgb_no_vol              0.149   0.541  ...   0.803  0.366
+
+[20 rows x 8 columns]

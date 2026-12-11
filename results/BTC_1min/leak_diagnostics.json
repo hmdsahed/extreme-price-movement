@@ -1,0 +1,8 @@
+{
+  "n": 17090,
+  "baseline_prevalence": 0.02004675628287551,
+  "paper_target_prevalence": 0.06091281451141018,
+  "share_of_paper_positives_determined_at_t": 0.8213256484149856,
+  "share_of_paper_positives_from_future_return_only": 0.1786743515850144,
+  "corr_label_sigma_vs_feature_vol30": 0.9686012333378657
+}

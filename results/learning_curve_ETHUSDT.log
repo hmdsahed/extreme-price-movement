@@ -1,0 +1,14 @@
+12 days done
+1 month done
+3 months done
+6 months done
+12 months done
+20 months done
+model  GARCH(1,1)  Logistic HAR  Logistic full  Persistence  XGBoost full
+days                                                                     
+12          0.378         0.334          0.364        0.344         0.321
+30          0.378         0.358          0.382        0.344         0.363
+91          0.378         0.368          0.395        0.344         0.367
+182         0.378         0.370          0.405        0.344         0.407
+365         0.376         0.367          0.407        0.344         0.413
+608         0.378         0.362          0.405        0.344         0.400

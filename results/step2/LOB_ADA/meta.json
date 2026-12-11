@@ -1,0 +1,19 @@
+{
+  "rows": 17109,
+  "start": "2021-04-07 11:33:59.055697+00:00",
+  "end": "2021-04-19 09:49:00.442103+00:00",
+  "lob_cols": [
+    "spread",
+    "spread_diff",
+    "spread_vol_10",
+    "bids_depth5",
+    "asks_depth5",
+    "depth_imb"
+  ],
+  "flow_cols": [
+    "imbalance",
+    "imbalance_diff",
+    "log_volume"
+  ],
+  "block": 60
+}
